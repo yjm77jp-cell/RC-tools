@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>ばね比較アプリ</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+
+body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    background:#f3f3f3;
+    margin:0;
+    padding:20px;
+}
+
+.container{
+    max-width:1000px;
+    margin:auto;
+}
+
+.card{
+    background:white;
+    border-radius:16px;
+    padding:25px;
+    box-shadow:0 4px 12px rgba(0,0,0,0.12);
+}
+
+h1{
+    color:#0078D4;
+    margin-top:0;
+}
+
+.grid{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:20px;
+}
+
+@media(max-width:700px){
+    .grid{
+        grid-template-columns:1fr;
+    }
+}
+
+.spring{
+    background:#fafafa;
+    border:1px solid #ddd;
+    border-radius:10px;
+    padding:15px;
+}
+
+label{
+    display:block;
+    margin-top:10px;
+    font-weight:bold;
+}
+
+input,select{
+    width:100%;
+    padding:10px;
+    border:1px solid #ccc;
+    border-radius:8px;
+    font-size:16px;
+    box-sizing:border-box;
+}
+
+button{
+    width:100%;
+    margin-top:20px;
+    background:#0078D4;
+    color:white;
+    border:none;
+    border-radius:8px;
+    padding:14px;
+    font-size:18px;
+    cursor:pointer;
+}
+
+button:hover{
+    background:#106ebe;
+}
+
+.result{
+    margin-top:20px;
+    background:#f8f8f8;
+    border-left:5px solid #0078D4;
+    border-radius:10px;
+    padding:20px;
+}
+
+.big{
+    font-size:28px;
+    color:#0078D4;
+    font-weight:bold;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<div class="container">
+
+<div class="card">
+
+<h1>ばね比較アプリ</h1>
+
+<div class="grid">
+
+<div class="spring">
+
+<h2>ばねA</h2>
+
+<label>材料</label>
+<select id="GA">
+<option value="79000">SWP-B</option>
+<option value="73000">SUS304</option>
+</select>
+
+<label>線径 d [mm]</label>
+<input id="dA" type="number" value="1.5" step="0.1">
+
+<label>外径 Do [mm]</label>
+<input id="DoA" type="number" value="23" step="0.1">
+
+<label>有効巻数 n</label>
+<input id="nA" type="number" value="8" step="0.1">
+
+</div>
+
+<div class="spring">
+
+<h2>ばねB</h2>
+
+<label>材料</label>
+<select id="GB">
+<option value="79000">SWP-B</option>
+<option value="73000">SUS304</option>
+</select>
+
+<label>線径 d [mm]</label>
+<input id="dB" type="number" value="1.6" step="0.1">
+
+<label>外径 Do [mm]</label>
+<input id="DoB" type="number" value="23" step="0.1">
+
+<label>有効巻数 n</label>
+<input id="nB" type="number" value="8" step="0.1">
+
+</div>
+
+</div>
+
+<button onclick="calc()">
+比較する
+</button>
+
+<div id="result" class="result">
+比較結果
+</div>
+
+<br>
+
+<canvas id="springChart"></canvas>
+
+</div>
+
+</div>
+
+<script>
+
+let chart=null;
+
+function springK(d,Do,n,G){
+
+    let D = Do - d;
+
+    let k =
+        (G*Math.pow(d,4))
+        /
+        (8*Math.pow(D,3)*n);
+
+    return {
+        D:D,
+        k:k
+    };
+}
+
+function calc(){
+
+    let dA=parseFloat(document.getElementById("dA").value);
+    let DoA=parseFloat(document.getElementById("DoA").value);
+    let nA=parseFloat(document.getElementById("nA").value);
+    let GA=parseFloat(document.getElementById("GA").value);
+
+    let dB=parseFloat(document.getElementById("dB").value);
+    let DoB=parseFloat(document.getElementById("DoB").value);
+    let nB=parseFloat(document.getElementById("nB").value);
+    let GB=parseFloat(document.getElementById("GB").value);
+
+    let A=springK(dA,DoA,nA,GA);
+    let B=springK(dB,DoB,nB,GB);
+
+    let harder="";
+    let ratio="";
+
+    if(A.k>B.k){
+        harder="ばねA";
+        ratio=(A.k/B.k).toFixed(2);
+    }else{
+        harder="ばねB";
+        ratio=(B.k/A.k).toFixed(2);
+    }
+
+    document.getElementById("result").innerHTML=`
+
+        <div class="big">${harder} が硬い</div>
+
+        <br>
+
+        <b>ばねA</b><br>
+        平均径 D = ${A.D.toFixed(2)} mm<br>
+        ばね定数 k = ${A.k.toFixed(3)} N/mm
+
+        <br><br>
+
+        <b>ばねB</b><br>
+        平均径 D = ${B.D.toFixed(2)} mm<br>
+        ばね定数 k = ${B.k.toFixed(3)} N/mm
+
+        <br><br>
+
+        硬さ比 = ${ratio} 倍
+
+    `;
+
+    drawChart(A.k,B.k);
+
+}
+
+function drawChart(kA,kB){
+
+    let loads=[];
+    let defA=[];
+    let defB=[];
+
+    for(let p=0;p<=50;p+=5){
+
+        loads.push(p);
+
+        defA.push((p/kA).toFixed(2));
+
+        defB.push((p/kB).toFixed(2));
+
+    }
+
+    const ctx=document.getElementById("springChart");
+
+    if(chart){
+        chart.destroy();
+    }
+
+    chart=new Chart(ctx,{
+
+        type:"line",
+
+        data:{
+
+            labels:loads,
+
+            datasets:[
+
+            {
+                label:"ばねA",
+                data:defA,
+                borderColor:"#0078D4",
+                backgroundColor:"rgba(0,120,212,0.2)",
+                borderWidth:3,
+                tension:0.1
+            },
+
+            {
+                label:"ばねB",
+                data:defB,
+                borderColor:"#D83B01",
+                backgroundColor:"rgba(216,59,1,0.2)",
+                borderWidth:3,
+                tension:0.1
+            }
+
+            ]
+
+        },
+
+        options:{
+
+            responsive:true,
+
+            plugins:{
+                title:{
+                    display:true,
+                    text:"荷重－たわみ比較"
+                }
+            },
+
+            scales:{
+
+                x:{
+                    title:{
+                        display:true,
+                        text:"荷重 N"
+                    }
+                },
+
+                y:{
+                    title:{
+                        display:true,
+                        text:"たわみ mm"
+                    }
+                }
+
+            }
+
+        }
+
+    });
+
+}
+
+calc();
+
+</script>
+
+</body>
+</html>
