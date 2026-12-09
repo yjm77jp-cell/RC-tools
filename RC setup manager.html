@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RC Setup Manager</title>
+
+<style>
+:root{
+    --accent:#0078d4;
+    --bg:#f3f3f3;
+    --card:#ffffff;
+    --border:#dcdcdc;
+    --shadow:0 2px 10px rgba(0,0,0,0.08);
+}
+
+*{
+    box-sizing:border-box;
+}
+
+body{
+    margin:0;
+    padding:20px;
+    font-family:"Segoe UI",sans-serif;
+    background:var(--bg);
+    color:#222;
+}
+
+.container{
+    max-width:800px;
+    margin:auto;
+}
+
+h1{
+    text-align:center;
+    color:var(--accent);
+    margin-bottom:20px;
+}
+
+.card{
+    background:var(--card);
+    border-radius:14px;
+    padding:20px;
+    margin-bottom:20px;
+    box-shadow:var(--shadow);
+}
+
+label{
+    display:block;
+    margin-top:14px;
+    margin-bottom:6px;
+    font-weight:600;
+}
+
+input,
+textarea{
+    width:100%;
+    padding:12px;
+    border:1px solid var(--border);
+    border-radius:8px;
+    font-size:16px;
+    background:#fff;
+}
+
+input:focus,
+textarea:focus{
+    outline:none;
+    border-color:var(--accent);
+}
+
+textarea{
+    resize:vertical;
+    min-height:80px;
+}
+
+button{
+    border:none;
+    border-radius:8px;
+    cursor:pointer;
+    font-size:15px;
+}
+
+.save-btn{
+    width:100%;
+    margin-top:20px;
+    padding:14px;
+    background:var(--accent);
+    color:white;
+    font-weight:bold;
+}
+
+.save-btn:hover{
+    background:#0063b1;
+}
+
+.record{
+    background:white;
+    padding:16px;
+    border-radius:12px;
+    box-shadow:var(--shadow);
+    margin-bottom:14px;
+}
+
+.record-title{
+    font-size:18px;
+    font-weight:bold;
+    color:var(--accent);
+    margin-bottom:4px;
+}
+
+.record-sub{
+    color:#666;
+    margin-bottom:12px;
+}
+
+.grid{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:8px;
+    margin-bottom:10px;
+}
+
+.memo{
+    background:#f7f7f7;
+    padding:10px;
+    border-radius:8px;
+    margin-top:10px;
+}
+
+.actions{
+    display:flex;
+    gap:10px;
+    margin-top:12px;
+}
+
+.edit-btn{
+    flex:1;
+    background:#e8f1fb;
+    color:#0078d4;
+    padding:10px;
+}
+
+.delete-btn{
+    flex:1;
+    background:#d13438;
+    color:white;
+    padding:10px;
+}
+
+.empty{
+    text-align:center;
+    color:#888;
+    padding:20px;
+}
+
+@media(max-width:600px){
+
+    body{
+        padding:12px;
+    }
+
+    .grid{
+        grid-template-columns:1fr;
+    }
+
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>RCセットアップマネージャー</h1>
+
+<div class="card">
+
+<input type="hidden" id="editIndex">
+
+<label>車種</label>
+<input id="car">
+
+<label>サーキット</label>
+<input id="track">
+
+<label>日付</label>
+<input type="date" id="date">
+
+<label>Fダンパー (cSt)</label>
+<input type="number" id="fdamper">
+
+<label>Rダンパー (cSt)</label>
+<input type="number" id="rdamper">
+
+<label>Fデフ</label>
+<input type="number" id="fdiff">
+
+<label>Cデフ</label>
+<input type="number" id="cdiff">
+
+<label>Rデフ</label>
+<input type="number" id="rdiff">
+
+<label>タイヤ</label>
+<input id="tire">
+
+<label>メモ</label>
+<textarea id="memo"></textarea>
+
+<button class="save-btn" onclick="saveSetup()">保存</button>
+
+</div>
+
+<div id="records"></div>
+
+</div>
+
+<script>
+
+let setups =
+JSON.parse(localStorage.getItem("rcSetups")) || [];
+
+function saveData(){
+    localStorage.setItem(
+        "rcSetups",
+        JSON.stringify(setups)
+    );
+}
+
+function clearForm(){
+
+    document.getElementById("editIndex").value="";
+
+    document.getElementById("car").value="";
+    document.getElementById("track").value="";
+    document.getElementById("date").value="";
+    document.getElementById("fdamper").value="";
+    document.getElementById("rdamper").value="";
+    document.getElementById("fdiff").value="";
+    document.getElementById("cdiff").value="";
+    document.getElementById("rdiff").value="";
+    document.getElementById("tire").value="";
+    document.getElementById("memo").value="";
+}
+
+function saveSetup(){
+
+    const setup = {
+        car:document.getElementById("car").value,
+        track:document.getElementById("track").value,
+        date:document.getElementById("date").value,
+        fdamper:document.getElementById("fdamper").value,
+        rdamper:document.getElementById("rdamper").value,
+        fdiff:document.getElementById("fdiff").value,
+        cdiff:document.getElementById("cdiff").value,
+        rdiff:document.getElementById("rdiff").value,
+        tire:document.getElementById("tire").value,
+        memo:document.getElementById("memo").value
+    };
+
+    const editIndex =
+    document.getElementById("editIndex").value;
+
+    if(editIndex===""){
+        setups.unshift(setup);
+    }else{
+        setups[editIndex]=setup;
+    }
+
+    saveData();
+    clearForm();
+    renderRecords();
+}
+
+function editSetup(index){
+
+    const s = setups[index];
+
+    document.getElementById("editIndex").value=index;
+
+    document.getElementById("car").value=s.car;
+    document.getElementById("track").value=s.track;
+    document.getElementById("date").value=s.date;
+    document.getElementById("fdamper").value=s.fdamper;
+    document.getElementById("rdamper").value=s.rdamper;
+    document.getElementById("fdiff").value=s.fdiff;
+    document.getElementById("cdiff").value=s.cdiff;
+    document.getElementById("rdiff").value=s.rdiff;
+    document.getElementById("tire").value=s.tire;
+    document.getElementById("memo").value=s.memo;
+
+    window.scrollTo({
+        top:0,
+        behavior:"smooth"
+    });
+}
+
+function deleteSetup(index){
+
+    if(!confirm("削除しますか？")){
+        return;
+    }
+
+    setups.splice(index,1);
+
+    saveData();
+    renderRecords();
+}
+
+function renderRecords(){
+
+    const records =
+    document.getElementById("records");
+
+    if(setups.length===0){
+
+        records.innerHTML=
+        '<div class="card empty">保存データはありません</div>';
+
+        return;
+    }
+
+    records.innerHTML="";
+
+    setups.forEach((s,index)=>{
+
+        records.innerHTML += `
+        <div class="record">
+
+            <div class="record-title">
+                ${s.car || "-"}
+            </div>
+
+            <div class="record-sub">
+                ${s.track || "-"}　
+                ${s.date || ""}
+            </div>
+
+            <div class="grid">
+                <div>Fダンパー : ${s.fdamper || "-"}</div>
+                <div>Rダンパー : ${s.rdamper || "-"}</div>
+                <div>Fデフ : ${s.fdiff || "-"}</div>
+                <div>Cデフ : ${s.cdiff || "-"}</div>
+                <div>Rデフ : ${s.rdiff || "-"}</div>
+                <div>タイヤ : ${s.tire || "-"}</div>
+            </div>
+
+            <div class="memo">
+                ${s.memo || ""}
+            </div>
+
+            <div class="actions">
+                <button
+                    class="edit-btn"
+                    onclick="editSetup(${index})">
+                    編集
+                </button>
+
+                <button
+                    class="delete-btn"
+                    onclick="deleteSetup(${index})">
+                    削除
+                </button>
+            </div>
+
+        </div>
+        `;
+    });
+}
+
+renderRecords();
+
+</script>
+
+</body>
+</html>
