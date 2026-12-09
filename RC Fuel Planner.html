@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RC Fuel Planner</title>
+
+<style>
+:root{
+    --accent:#0078d4;
+    --bg:#f3f3f3;
+    --card:#ffffff;
+    --border:#d0d0d0;
+}
+
+*{
+    box-sizing:border-box;
+}
+
+body{
+    margin:0;
+    padding:20px;
+    background:var(--bg);
+    font-family:"Segoe UI",sans-serif;
+    color:#222;
+}
+
+.container{
+    max-width:800px;
+    margin:auto;
+}
+
+h1{
+    text-align:center;
+    color:var(--accent);
+    margin-bottom:20px;
+}
+
+.card{
+    background:var(--card);
+    border-radius:12px;
+    padding:20px;
+    box-shadow:0 2px 10px rgba(0,0,0,.08);
+    margin-bottom:20px;
+}
+
+label{
+    display:block;
+    margin-top:15px;
+    margin-bottom:6px;
+    font-weight:600;
+}
+
+input{
+    width:100%;
+    padding:12px;
+    border-radius:8px;
+    border:1px solid var(--border);
+    font-size:16px;
+}
+
+input:focus{
+    outline:none;
+    border-color:var(--accent);
+}
+
+button{
+    width:100%;
+    padding:14px;
+    margin-top:20px;
+    background:var(--accent);
+    color:white;
+    border:none;
+    border-radius:8px;
+    font-size:16px;
+    cursor:pointer;
+}
+
+button:hover{
+    background:#0063b1;
+}
+
+.result-card{
+    background:white;
+    padding:15px;
+    margin-bottom:12px;
+    border-radius:10px;
+    border-left:5px solid var(--accent);
+    box-shadow:0 2px 5px rgba(0,0,0,.05);
+}
+
+.title{
+    font-size:18px;
+    font-weight:bold;
+    color:var(--accent);
+    margin-bottom:8px;
+}
+
+.summary{
+    font-size:17px;
+    line-height:1.8;
+}
+
+.small{
+    color:#666;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>給油タイミング計算</h1>
+
+<div class="card">
+
+<label>レース時間（分）</label>
+<input type="number" id="raceTime" value="30">
+
+<label>平均ラップタイム（秒）</label>
+<input type="number" id="lapTime" value="34">
+
+<label>満タン走行時間（分:秒）</label>
+<input type="text" id="tankTime" value="8:30">
+
+<label>安全マージン（秒）</label>
+<input type="number" id="margin" value="15">
+
+<button onclick="calculateFuel()">
+計算
+</button>
+
+</div>
+
+<div id="summary"></div>
+<div id="results"></div>
+
+</div>
+
+<script>
+
+function formatTime(totalSeconds){
+
+    let m = Math.floor(totalSeconds / 60);
+    let s = Math.round(totalSeconds % 60);
+
+    return `${m}分 ${s}秒`;
+}
+
+function calculateFuel(){
+
+    const raceMinutes =
+        parseFloat(document.getElementById('raceTime').value);
+
+    const lapTime =
+        parseFloat(document.getElementById('lapTime').value);
+
+    const margin =
+        parseFloat(document.getElementById('margin').value);
+
+    const tankText =
+        document.getElementById('tankTime').value;
+
+    const parts = tankText.split(':');
+
+    if(parts.length !== 2){
+        alert("満タン時間は 8:30 の形式で入力");
+        return;
+    }
+
+    const tankSeconds =
+        parseInt(parts[0])*60 +
+        parseInt(parts[1]);
+
+    const safeRun =
+        tankSeconds - margin;
+
+    const raceSeconds =
+        raceMinutes * 60;
+
+    const pitStops =
+        Math.floor(raceSeconds / safeRun);
+
+    document.getElementById('summary').innerHTML=`
+        <div class="card summary">
+            <b>満タン走行時間：</b> ${formatTime(tankSeconds)}<br>
+            <b>推奨給油間隔：</b> ${formatTime(safeRun)}<br>
+            <b>推奨給油回数：</b> ${pitStops} 回
+        </div>
+    `;
+
+    let html="";
+
+    for(let i=1;i<=pitStops;i++){
+
+        let stopTime=safeRun*i;
+
+        if(stopTime>=raceSeconds){
+            break;
+        }
+
+        let laps=
+            Math.round(stopTime/lapTime);
+
+        html+=`
+        <div class="result-card">
+
+            <div class="title">
+                第${i}回給油
+            </div>
+
+            <div>
+                <b>経過時間：</b>
+                ${formatTime(stopTime)}
+            </div>
+
+            <div>
+                <b>周回目安：</b>
+                ${laps} 周
+            </div>
+
+        </div>
+        `;
+    }
+
+    document.getElementById('results').innerHTML=html;
+}
+
+calculateFuel();
+
+</script>
+
+</body>
+</html>
