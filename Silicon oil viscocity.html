@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>シリコンオイル粘度補正ツール</title>
+
+<style>
+body{
+    font-family:sans-serif;
+    max-width:900px;
+    margin:auto;
+    padding:20px;
+    background:#f5f5f5;
+}
+
+.card{
+    background:#fff;
+    padding:15px;
+    border-radius:10px;
+    margin-bottom:15px;
+    box-shadow:0 2px 6px rgba(0,0,0,.1);
+}
+
+h1{
+    text-align:center;
+}
+
+label{
+    display:block;
+    margin-top:10px;
+    font-weight:bold;
+}
+
+input,select{
+    width:100%;
+    padding:10px;
+    font-size:16px;
+    box-sizing:border-box;
+}
+
+button{
+    width:100%;
+    margin-top:15px;
+    padding:12px;
+    background:#0078d7;
+    color:white;
+    border:none;
+    border-radius:6px;
+    font-size:18px;
+    cursor:pointer;
+}
+
+button:hover{
+    background:#005fa3;
+}
+
+.result{
+    margin:12px 0;
+    font-size:18px;
+}
+
+.highlight{
+    color:#0078d7;
+    font-weight:bold;
+}
+
+.note{
+    font-size:13px;
+    color:#666;
+}
+
+canvas{
+    width:100%;
+    border:1px solid #ccc;
+    background:#fff;
+}
+</style>
+</head>
+
+<body>
+
+<h1>シリコンオイル粘度補正ツール</h1>
+
+<div class="card">
+
+<label>入力単位</label>
+<select id="unit">
+    <option value="cst">cSt</option>
+    <option value="wt">WT (Associated)</option>
+</select>
+
+<label>粘度</label>
+<input type="number" id="viscosity" value="500">
+
+<label>温度① (℃)</label>
+<input type="number" id="temp1" value="15">
+
+<label>温度② (℃)</label>
+<input type="number" id="temp2" value="40">
+
+<button onclick="calculate()">計算</button>
+
+<p class="note">
+WT換算は Associated Factory Team 換算表を使用
+</p>
+
+</div>
+
+<div class="card">
+<div id="r0" class="result"></div>
+<div id="r1" class="result"></div>
+<div id="r2" class="result"></div>
+<div id="r3" class="result"></div>
+<div id="r4" class="result"></div>
+<div id="r5" class="result"></div>
+</div>
+
+<div class="card">
+<canvas id="graph" width="900" height="450"></canvas>
+</div>
+
+<script>
+
+// =========================================
+// Associated換算表
+// =========================================
+
+const assoTable = [
+ {wt:10,   cst:100},
+ {wt:15,   cst:150},
+ {wt:20,   cst:200},
+ {wt:22.5, cst:238},
+ {wt:25,   cst:275},
+ {wt:27.5, cst:313},
+ {wt:30,   cst:350},
+ {wt:32.5, cst:388},
+ {wt:35,   cst:425},
+ {wt:37.5, cst:463},
+ {wt:40,   cst:500},
+ {wt:42.5, cst:538},
+ {wt:45,   cst:575},
+ {wt:47.5, cst:613},
+ {wt:50,   cst:650},
+ {wt:55,   cst:725},
+ {wt:60,   cst:800},
+ {wt:70,   cst:900},
+ {wt:80,   cst:1000}
+];
+
+// =========================================
+// WT → cSt
+// =========================================
+
+function wtToCst(wt){
+
+    if(wt <= assoTable[0].wt)
+        return assoTable[0].cst;
+
+    if(wt >= assoTable[assoTable.length-1].wt)
+        return assoTable[assoTable.length-1].cst;
+
+    for(let i=0;i<assoTable.length-1;i++){
+
+        let p1 = assoTable[i];
+        let p2 = assoTable[i+1];
+
+        if(wt >= p1.wt && wt <= p2.wt){
+
+            let ratio =
+            (wt-p1.wt)/(p2.wt-p1.wt);
+
+            return p1.cst +
+                   ratio*(p2.cst-p1.cst);
+        }
+    }
+}
+
+// =========================================
+// cSt → WT
+// =========================================
+
+function cstToWt(cst){
+
+    if(cst <= assoTable[0].cst)
+        return assoTable[0].wt;
+
+    if(cst >= assoTable[assoTable.length-1].cst)
+        return assoTable[assoTable.length-1].wt;
+
+    for(let i=0;i<assoTable.length-1;i++){
+
+        let p1 = assoTable[i];
+        let p2 = assoTable[i+1];
+
+        if(cst >= p1.cst && cst <= p2.cst){
+
+            let ratio =
+            (cst-p1.cst)/(p2.cst-p1.cst);
+
+            return p1.wt +
+                   ratio*(p2.wt-p1.wt);
+        }
+    }
+}
+
+// =========================================
+// 温度補正係数
+// 25℃=100%
+// =========================================
+
+function factor(temp){
+
+    const tbl = {
+        5:1.60,
+        10:1.37,
+        15:1.23,
+        20:1.14,
+        25:1.00,
+        30:0.90,
+        35:0.81,
+        40:0.72,
+        45:0.65,
+        50:0.60
+    };
+
+    let keys = Object.keys(tbl).map(Number);
+
+    if(temp <= 5) return tbl[5];
+    if(temp >= 50) return tbl[50];
+
+    for(let i=0;i<keys.length-1;i++){
+
+        let t1 = keys[i];
+        let t2 = keys[i+1];
+
+        if(temp >= t1 && temp <= t2){
+
+            let v1 = tbl[t1];
+            let v2 = tbl[t2];
+
+            return v1 +
+                   (v2-v1) *
+                   (temp-t1)/(t2-t1);
+        }
+    }
+}
+
+// =========================================
+// 計算
+// =========================================
+
+function calculate(){
+
+    let unit =
+    document.getElementById('unit').value;
+
+    let value =
+    parseFloat(document.getElementById('viscosity').value);
+
+    let baseCst =
+    unit==="wt" ? wtToCst(value) : value;
+
+    let temp1 =
+    parseFloat(document.getElementById('temp1').value);
+
+    let temp2 =
+    parseFloat(document.getElementById('temp2').value);
+
+    let visc1 =
+    baseCst * factor(temp1);
+
+    let visc2 =
+    baseCst * factor(temp2);
+
+    let wt1 =
+    cstToWt(visc1);
+
+    let wt2 =
+    cstToWt(visc2);
+
+    let change =
+    ((visc2-visc1)/visc1)*100;
+
+    let wtDiff =
+    wt2-wt1;
+
+    document.getElementById('r0').innerHTML =
+    `入力粘度 :
+    <span class="highlight">
+    ${baseCst.toFixed(0)} cSt
+    (${cstToWt(baseCst).toFixed(1)} WT)
+    </span>`;
+
+    document.getElementById('r1').innerHTML =
+    `温度① ${temp1}℃ :
+    <span class="highlight">
+    ${visc1.toFixed(0)} cSt
+    (${wt1.toFixed(1)} WT)
+    </span>`;
+
+    document.getElementById('r2').innerHTML =
+    `温度② ${temp2}℃ :
+    <span class="highlight">
+    ${visc2.toFixed(0)} cSt
+    (${wt2.toFixed(1)} WT)
+    </span>`;
+
+    document.getElementById('r3').innerHTML =
+    `粘度変化率 :
+    <span class="highlight">
+    ${change.toFixed(1)} %
+    </span>`;
+
+    document.getElementById('r4').innerHTML =
+    `WT変化量 :
+    <span class="highlight">
+    ${wtDiff.toFixed(1)} WT
+    </span>`;
+
+    document.getElementById('r5').innerHTML =
+    `実質変化 :
+    <span class="highlight">
+    ${wt1.toFixed(1)}WT →
+    ${wt2.toFixed(1)}WT
+    </span>`;
+
+    drawGraph(baseCst,temp1,temp2);
+}
+
+// =========================================
+// グラフ
+// =========================================
+
+function drawGraph(base,temp1,temp2){
+
+    let canvas =
+    document.getElementById('graph');
+
+    let ctx =
+    canvas.getContext('2d');
+
+    ctx.clearRect(
+        0,0,
+        canvas.width,
+        canvas.height
+    );
+
+    const left=70;
+    const top=20;
+    const width=760;
+    const height=350;
+
+    ctx.strokeRect(
+        left,top,
+        width,height
+    );
+
+    let max = base*1.7;
+
+    ctx.beginPath();
+
+    for(let t=5;t<=50;t++){
+
+        let visc =
+        base*factor(t);
+
+        let x =
+        left+(t-5)/45*width;
+
+        let y =
+        top+height-
+        visc/max*height;
+
+        if(t===5)
+            ctx.moveTo(x,y);
+        else
+            ctx.lineTo(x,y);
+    }
+
+    ctx.lineWidth=3;
+    ctx.strokeStyle='blue';
+    ctx.stroke();
+
+    function mark(temp,color){
+
+        let v =
+        base*factor(temp);
+
+        let x =
+        left+(temp-5)/45*width;
+
+        let y =
+        top+height-
+        v/max*height;
+
+        ctx.fillStyle=color;
+
+        ctx.beginPath();
+        ctx.arc(x,y,7,0,Math.PI*2);
+        ctx.fill();
+
+        ctx.fillText(
+            temp+'℃',
+            x+10,
+            y-10
+        );
+    }
+
+    mark(temp1,'red');
+    mark(temp2,'green');
+}
+
+calculate();
+
+</script>
+
+</body>
+</html>
